@@ -41,7 +41,6 @@ MONGO_URI = os.getenv("MONGO_URI", "").strip()
 DB_NAME = os.getenv("DB_NAME", "filex_autofilter")
 PORT = int(os.getenv("PORT", "10000"))
 
-BRAND_NAME = os.getenv("BRAND_NAME", "FILEX").strip() or "FILEX"
 ENV_FORCE_JOIN_CHANNEL = os.getenv("FORCE_JOIN_CHANNEL", "").strip()
 ENV_FORCE_JOIN_URL = os.getenv("FORCE_JOIN_URL", "").strip()
 OFFICIAL_CHANNEL_URL = os.getenv("OFFICIAL_CHANNEL_URL", "").strip() or ENV_FORCE_JOIN_URL
@@ -257,7 +256,7 @@ def bot_deep_link(bot_username, payload):
 
 def bot_share_intent_url(bot_username):
     bot_url = f"https://t.me/{bot_username}" if bot_username else "https://t.me"
-    promo = f"Search & download Movies, Web Series & TV Shows instantly on {BRAND_NAME}!"
+    promo = "Search Movies, Web Series & TV Shows instantly on Telegram."
     return (
         f"https://t.me/share/url?url={urllib.parse.quote(bot_url, safe='')}"
         f"&text={urllib.parse.quote(promo, safe='')}"
@@ -585,7 +584,7 @@ async def allowed(update, reply=True, check_force_join=True):
     if is_maintenance_enabled() and not is_admin(user.id):
         if reply and update.effective_message:
             await update.effective_message.reply_text(
-                f"<b>Scheduled Maintenance</b>\n\n{html.escape(BRAND_NAME)} is currently being updated. Please check back shortly.",
+                "<b>Scheduled Maintenance</b>\n\nThe bot is currently being updated. Please check back shortly.",
                 parse_mode="HTML",
                 reply_markup=error_keyboard(),
             )
@@ -738,7 +737,7 @@ async def render_search_view(context, sid):
                 rows.append([InlineKeyboardButton(f"Did you mean: {sug}?", callback_data=f"af_dym_{sid}_{idx}")])
         rows.append([InlineKeyboardButton("Request Title", callback_data=f"af_req_{sid}")])
         text = (
-            f"<b>{html.escape(BRAND_NAME)} · No Results</b>\n\n"
+            "<b>No Results</b>\n\n"
             f"No matches for <code>{html.escape(query)}</code>.\n"
             "Try shorter keywords, or request this title below."
         )
@@ -845,7 +844,7 @@ async def render_search_view(context, sid):
 
     filter_label = cat_label + (f" · {qual}" if qual != "all" else "")
     text = (
-        f"<b>{html.escape(BRAND_NAME)} · Search</b>\n\n"
+        "<b>Search Results</b>\n\n"
         f"<code>{html.escape(query)}</code>  ·  {len(filtered)} result{'s' if len(filtered) != 1 else ''}\n"
         f"<i>{cat_emoji} {filter_label}</i>"
         f"{tmdb_block}"
@@ -1018,7 +1017,7 @@ async def send_welcome_media(bot, chat_id):
     if not media_cfg:
         return
     fid, mtype = media_cfg["file_id"], media_cfg["media_type"]
-    cap = f"✦ {BRAND_NAME} · Smart Auto-Filter Vault"
+    cap = "Your requested media is ready."
     try:
         if mtype == "video":
             await bot.send_video(chat_id, fid, caption=cap)
@@ -1058,7 +1057,7 @@ def file_card_text(doc):
     meta_line = " · ".join(meta_parts)
     ep_line = f"\n<b>Episode:</b> {html.escape(doc['ep_label'])}" if doc.get("ep_label") else ""
     return (
-        f"<b>{html.escape(BRAND_NAME)} · Ready</b>\n\n"
+        "<b>File Details</b>\n\n"
         f"<b>{html.escape(doc['title'])}</b>{ep_line}\n"
         f"<code>{html.escape(doc['file_name'])}</code>\n\n"
         f"{html.escape(meta_line)}\n"
@@ -1071,7 +1070,7 @@ def batch_card_text(batch_doc, total_size):
     sz = format_bytes(total_size)
     meta = f"{count} files" + (f" · {sz}" if sz else "")
     return (
-        f"<b>{html.escape(BRAND_NAME)} · Bundle Ready</b>\n\n"
+        "<b>Files Ready</b>\n\n"
         f"<b>{html.escape(batch_doc.get('title') or 'Collection')}</b>\n\n"
         f"{html.escape(meta)}\n"
         "<i>Encrypted Telegram transfer</i>"
@@ -1082,10 +1081,8 @@ def thank_you_text(delay, is_batch=False):
     noun = "files" if is_batch else "file"
     if delay > 0:
         mins = max(1, delay // 60)
-        sub = f"Save to your <b>Saved Messages</b> — auto-clears in {mins} min."
-    else:
-        sub = f"Save this {noun} to your <b>Saved Messages</b> for permanent access."
-    return f"<b>Delivered</b>\n\n{sub}"
+        return f"<i>{noun.capitalize()} delivered. This message will be cleared automatically in {mins} minutes. Save it to Saved Messages if you need it later.</i>"
+    return f"<i>{noun.capitalize()} delivered. Save it to Saved Messages if you need to keep it.</i>"
 
 
 def thank_you_keyboard(resend_cb, bot_username):
@@ -1111,12 +1108,9 @@ async def delete_messages_later(bot, chat_id, msg_ids, notice_id, resend_cb, bot
             await bot.edit_message_text(
                 chat_id=chat_id,
                 message_id=notice_id,
-                text=(
-                    "<b>Session Cleared</b>\n\n"
-                    "Delivered files were removed from this chat for privacy."
-                ),
+                text="<i>Delivery expired. Search for the title again whenever you need the file.</i>",
                 parse_mode="HTML",
-                reply_markup=thank_you_keyboard(resend_cb, bot_username),
+                reply_markup=None,
             )
         except Exception:
             pass
@@ -1176,22 +1170,23 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             doc = media.find_one({"_id": oid}) if oid else None
             if not doc:
                 await msg.reply_text(
-                    "<b>Unavailable</b>\n\nThis file has expired or been removed.",
+                    "<b>File unavailable</b>\n\nThis file may have been removed. Please search again.",
                     parse_mode="HTML",
-                    reply_markup=error_keyboard(),
                 )
                 return
-            await send_welcome_media(context.bot, user_id)
-            loader = await play_loading_animation(msg, label="file")
-            ctext = file_card_text(doc)
-            cmarkup = InlineKeyboardMarkup([[
-                InlineKeyboardButton("⬇️ Download", callback_data=f"dl_get_{doc['_id']}"),
-                InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_info_{doc['_id']}"),
-            ]])
-            try:
-                await safe_edit_message(loader, ctext, parse_mode="HTML", reply_markup=cmarkup)
-            except Exception:
-                await msg.reply_text(ctext, parse_mode="HTML", reply_markup=cmarkup)
+            # One tap on the search result opens this deep link and sends the file immediately.
+            sent_msg = await send_file_doc(context.bot, user_id, doc)
+            media.update_one({"_id": doc["_id"]}, {"$inc": {"download_count": 1}})
+            delay = get_auto_delete_delay()
+            notice = await context.bot.send_message(
+                chat_id=user_id,
+                text=thank_you_text(delay, is_batch=False),
+                parse_mode="HTML",
+            )
+            if delay > 0:
+                context.application.create_task(
+                    delete_messages_later(context.bot, user_id, [sent_msg.message_id], notice.message_id, None, None, delay)
+                )
             return
 
         if payload.startswith("b_"):
@@ -1199,31 +1194,40 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bdoc = batches.find_one({"token": btoken})
             if not bdoc or not bdoc.get("file_ids"):
                 await msg.reply_text(
-                    "<b>Unavailable</b>\n\nThis bundle has expired. Please search again.",
+                    "<b>Files unavailable</b>\n\nThis collection may have been removed. Please search again.",
                     parse_mode="HTML",
-                    reply_markup=error_keyboard(),
                 )
                 return
             docs = list(media.find({"_id": {"$in": bdoc["file_ids"]}}))
-            total_sz = sum((d.get("file_size") or 0) for d in docs)
-            await send_welcome_media(context.bot, user_id)
-            loader = await play_loading_animation(msg, label="bundle")
-            ctext = batch_card_text(bdoc, total_sz)
-            cmarkup = InlineKeyboardMarkup([[
-                InlineKeyboardButton(f"⬇️ Download All ({len(docs)})", callback_data=f"dl_bget_{btoken}"),
-                InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_binfo_{btoken}"),
-            ]])
-            try:
-                await safe_edit_message(loader, ctext, parse_mode="HTML", reply_markup=cmarkup)
-            except Exception:
-                await msg.reply_text(ctext, parse_mode="HTML", reply_markup=cmarkup)
+            by_id = {str(d["_id"]): d for d in docs}
+            ordered = [by_id[str(fid)] for fid in bdoc["file_ids"] if str(fid) in by_id]
+            if not ordered:
+                await msg.reply_text("<b>Files unavailable</b>\n\nPlease search again.", parse_mode="HTML")
+                return
+            sent_ids = []
+            for idx, doc in enumerate(ordered):
+                sent_msg = await send_file_doc(context.bot, user_id, doc)
+                sent_ids.append(sent_msg.message_id)
+                if idx + 1 < len(ordered):
+                    await asyncio.sleep(0.15)
+            batches.update_one({"_id": bdoc["_id"]}, {"$inc": {"download_count": 1}})
+            delay = get_auto_delete_delay()
+            notice = await context.bot.send_message(
+                chat_id=user_id,
+                text=thank_you_text(delay, is_batch=True),
+                parse_mode="HTML",
+            )
+            if delay > 0:
+                context.application.create_task(
+                    delete_messages_later(context.bot, user_id, sent_ids, notice.message_id, None, None, delay)
+                )
             return
 
     clear_pending_states(context)
     name = html.escape(update.effective_user.first_name or "there")
     if is_admin(user_id):
         await msg.reply_text(
-            f"<b>{html.escape(BRAND_NAME)} · Studio</b>\n\n"
+            "<b>Admin</b>\n\n"
             f"Welcome back, <b>{name}</b>.\n\n"
             "• Type any title to search the vault\n"
             "• Forward files directly to index them\n"
@@ -1233,7 +1237,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     else:
         await msg.reply_text(
-            f"<b>{html.escape(BRAND_NAME)}</b>\n\n"
+            "<b>Welcome</b>\n\n"
             f"Welcome, <b>{name}</b>.\n\n"
             "Search Movies, Web Series, and TV Shows instantly — just type a title below.",
             parse_mode="HTML",
@@ -1247,7 +1251,7 @@ def admin_panel_text():
     fj = "ON" if get_force_join_config()["enabled"] else "OFF"
     welcome_s = "Set" if get_welcome_media() else "Not set"
     return (
-        f"<b>{html.escape(BRAND_NAME)} · Admin Panel</b>\n\n"
+        "<b>Admin Panel</b>\n\n"
         f"Users: <b>{users.count_documents({})}</b>  ·  Uptime: <b>{format_duration((now() - STARTED_AT).total_seconds())}</b>\n"
         f"Movies: <b>{media.count_documents({'media_type': 'movie'})}</b>  ·  "
         f"Series: <b>{media.count_documents({'media_type': 'series'})}</b>  ·  "
@@ -1759,7 +1763,7 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "menu_about":
         await safe_edit_message(
             query,
-            f"<b>{html.escape(BRAND_NAME)}</b>\n\n"
+            "<b>Welcome</b>\n\n"
             "Instant, organized access to Movies, Web Series, and TV Shows inside Telegram.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
@@ -1789,14 +1793,14 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_admin(user_id):
             await safe_edit_message(
                 query,
-                f"<b>{html.escape(BRAND_NAME)} · Studio</b>\n\nWelcome back, <b>{name}</b>.",
+                f"<b>Admin</b>\n\nWelcome back, <b>{name}</b>.",
                 parse_mode="HTML",
                 reply_markup=home_keyboard(True),
             )
         else:
             await safe_edit_message(
                 query,
-                f"<b>{html.escape(BRAND_NAME)}</b>\n\nWelcome, <b>{name}</b>.\nSearch Movies, Web Series, and TV Shows — just type a title.",
+                f"<b>Welcome</b>\n\nWelcome, <b>{name}</b>.\nSearch Movies, Web Series, and TV Shows — just type a title.",
                 parse_mode="HTML",
                 reply_markup=home_keyboard(False),
             )
@@ -1975,7 +1979,7 @@ async def inline_query_handler(update: Update, context: ContextTypes.DEFAULT_TYP
                     f"<b>{em} {html.escape(d['title'])}</b>\n📦 {html.escape(desc)}",
                     parse_mode="HTML",
                 ),
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬇️ Get File", url=link)]]),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Open file", url=link)]]),
             )
         )
     await iq.answer(results, cache_time=15, is_personal=False)
@@ -2176,7 +2180,7 @@ async def broadcast_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def health(request):
-    return web.json_response({"status": "ok", "service": f"{BRAND_NAME.lower()}-autofilter"})
+    return web.json_response({"status": "ok", "service": "telegram-autofilter"})
 
 
 # ───────────────────────── Application Entrypoint ─────────────────────────
@@ -2209,7 +2213,7 @@ async def main():
 
     await app.bot.set_my_commands(
         [
-            BotCommand("start", f"Open {BRAND_NAME}"),
+            BotCommand("start", "Open bot"),
             BotCommand("find", "Search Movies, Series & TV Shows"),
             BotCommand("trending", "Top trending searches"),
         ],
@@ -2241,7 +2245,7 @@ async def main():
     runner = web.AppRunner(webapp)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
-    log.info("%s Auto-Filter Bot (@%s) live on port %s", BRAND_NAME, me.username, PORT)
+    log.info("Telegram Auto-Filter Bot (@%s) live on port %s", me.username, PORT)
 
     try:
         await asyncio.Event().wait()
