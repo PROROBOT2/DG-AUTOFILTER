@@ -531,8 +531,8 @@ def force_join_keyboard():
     cfg = get_force_join_config()
     buttons = []
     if cfg["url"]:
-        buttons.append([InlineKeyboardButton("📢 Join Official Channel", url=cfg["url"])])
-    buttons.append([InlineKeyboardButton("✅ Verify Membership", callback_data="menu_check_join")])
+        buttons.append([InlineKeyboardButton("Join Channel", url=cfg["url"])])
+    buttons.append([InlineKeyboardButton("✓ Verify Membership", callback_data="menu_check_join")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -553,10 +553,10 @@ async def has_joined(bot, user_id):
 
 
 def error_keyboard():
-    rows = [[InlineKeyboardButton("📩 Contact Owner", url=SUPPORT_URL)]]
+    rows = [[InlineKeyboardButton("Support", url=SUPPORT_URL)]]
     ch_url = get_channel_promo_url()
     if ch_url:
-        rows[0].append(InlineKeyboardButton("📢 Join Channel", url=ch_url))
+        rows[0].append(InlineKeyboardButton("Official Channel", url=ch_url))
     return InlineKeyboardMarkup(rows)
 
 
@@ -567,7 +567,7 @@ async def allowed(update, reply=True, check_force_join=True):
     if bans.find_one({"user_id": user.id}):
         if reply and update.effective_message:
             await update.effective_message.reply_text(
-                f"<b>🚫 Access Suspended</b>\n{DIVIDER}\n\nYour access has been restricted.",
+                "<b>Access Suspended</b>\n\nYour account is restricted from using this service.",
                 parse_mode="HTML",
                 reply_markup=error_keyboard(),
             )
@@ -585,7 +585,7 @@ async def allowed(update, reply=True, check_force_join=True):
     if is_maintenance_enabled() and not is_admin(user.id):
         if reply and update.effective_message:
             await update.effective_message.reply_text(
-                f"<b>🛠 Scheduled Maintenance</b>\n{DIVIDER}\n\n{html.escape(BRAND_NAME)} is being upgraded. Try again shortly.",
+                f"<b>Scheduled Maintenance</b>\n\n{html.escape(BRAND_NAME)} is currently being updated. Please check back shortly.",
                 parse_mode="HTML",
                 reply_markup=error_keyboard(),
             )
@@ -594,8 +594,8 @@ async def allowed(update, reply=True, check_force_join=True):
     if check_force_join and not await has_joined(update.get_bot(), user.id):
         if reply and update.effective_message:
             await update.effective_message.reply_text(
-                f"<b>📢 Channel Membership Required</b>\n{DIVIDER}\n\n"
-                "Files download karne ke liye pehle hamara channel join karo, phir <b>✅ Verify Membership</b> dabao.",
+                "<b>Channel Membership Required</b>\n\n"
+                "Please join our official channel to unlock downloads, then tap <b>Verify Membership</b>.",
                 parse_mode="HTML",
                 reply_markup=force_join_keyboard(),
             )
@@ -606,7 +606,7 @@ async def allowed(update, reply=True, check_force_join=True):
 async def admin_only(update):
     if update.effective_user.id not in ADMINS:
         await update.effective_message.reply_text(
-            f"<b>🔒 Owner Only Command</b>\n{DIVIDER}\n\nYe feature sirf bot owner ke liye hai.",
+            "<b>Restricted</b>\n\nThis command is reserved for administrators.",
             parse_mode="HTML",
             reply_markup=error_keyboard(),
         )
@@ -735,13 +735,12 @@ async def render_search_view(context, sid):
         if suggestions:
             sess["suggestions"] = suggestions
             for idx, sug in enumerate(suggestions):
-                rows.append([InlineKeyboardButton(f"💡 Did you mean: {sug}?", callback_data=f"af_dym_{sid}_{idx}")])
-        rows.append([InlineKeyboardButton("🙋 Request This Title", callback_data=f"af_req_{sid}")])
+                rows.append([InlineKeyboardButton(f"Did you mean: {sug}?", callback_data=f"af_dym_{sid}_{idx}")])
+        rows.append([InlineKeyboardButton("Request Title", callback_data=f"af_req_{sid}")])
         text = (
-            f"<b>🔎 No Results Found</b>\n{DIVIDER}\n\n"
-            f"Query: <code>{html.escape(query)}</code>\n\n"
-            "• Check spelling or try shorter keywords (e.g. just the title).\n"
-            "• Or tap <b>🙋 Request This Title</b> to notify the owner!"
+            f"<b>{html.escape(BRAND_NAME)} · No Results</b>\n\n"
+            f"No matches for <code>{html.escape(query)}</code>.\n"
+            "Try shorter keywords, or request this title below."
         )
         return text, InlineKeyboardMarkup(rows)
 
@@ -840,20 +839,16 @@ async def render_search_view(context, sid):
         t_info = await fetch_tmdb_info(grouped[0]["title"], "movie" if first_kind == "movie" else "tv")
         if t_info:
             tmdb_block = (
-                f"\n⭐ <b>TMDB:</b> {t_info['rating']}/10"
+                f"\nRating: <b>{t_info['rating']}/10</b>"
                 + (f" ({t_info['year']})" if t_info.get("year") else "")
-                + "\n"
             )
 
+    filter_label = cat_label + (f" · {qual}" if qual != "all" else "")
     text = (
-        f"<b>✦ {html.escape(BRAND_NAME)} · SMART RESULTS</b>\n"
-        f"{DIVIDER}\n\n"
-        f"🔎 <b>Query:</b> <code>{html.escape(query)}</code>\n"
-        f"{cat_emoji} <b>Filter:</b> {cat_label}"
-        + (f" · {qual}" if qual != "all" else "")
-        + f"  |  📦 <b>Matches:</b> {len(filtered)}\n"
-        f"{tmdb_block}\n"
-        "👇 Tap a Movie, Web Series, or TV Show below:"
+        f"<b>{html.escape(BRAND_NAME)} · Search</b>\n\n"
+        f"<code>{html.escape(query)}</code>  ·  {len(filtered)} result{'s' if len(filtered) != 1 else ''}\n"
+        f"<i>{cat_emoji} {filter_label}</i>"
+        f"{tmdb_block}"
     )
     return text, InlineKeyboardMarkup(rows)
 
@@ -861,7 +856,7 @@ async def render_search_view(context, sid):
 async def render_series_seasons_view(context, sid, g_idx):
     sess = get_search_sessions(context).get(sid)
     if not sess or g_idx >= len(sess.get("groups", [])):
-        return "⏳ Session expired. Please search again.", None
+        return "Session expired. Please search again.", None
     grp = sess["groups"][g_idx]
     docs = grp["docs"]
     seasons = sorted({d.get("season") or 1 for d in docs})
@@ -870,27 +865,26 @@ async def render_series_seasons_view(context, sid, g_idx):
     season_row = []
     for snum in seasons:
         cnt = sum(1 for d in docs if (d.get("season") or 1) == snum)
-        season_row.append(InlineKeyboardButton(f"📺 Season {snum} ({cnt})", callback_data=f"af_szn_{sid}_{g_idx}_{snum}"))
+        season_row.append(InlineKeyboardButton(f"Season {snum} ({cnt})", callback_data=f"af_szn_{sid}_{g_idx}_{snum}"))
         if len(season_row) == 2:
             rows.append(season_row)
             season_row = []
     if season_row:
         rows.append(season_row)
 
-    rows.append([InlineKeyboardButton("⬅️ Back to Results", callback_data=f"af_back_{sid}")])
+    rows.append([InlineKeyboardButton("← Back", callback_data=f"af_back_{sid}")])
 
     tmdb_line = ""
     if TMDB_API_KEY:
         t_info = await fetch_tmdb_info(grp["title"], "tv")
         if t_info:
-            tmdb_line = f"\n⭐ <b>Rating:</b> {t_info['rating']}/10\n<i>{html.escape(t_info['overview'])}</i>\n"
+            tmdb_line = f"\nRating: <b>{t_info['rating']}/10</b>\n<i>{html.escape(t_info['overview'])}</i>\n"
 
     text = (
-        f"<b>📺 {html.escape(grp['title'])} · WEB SERIES</b>\n"
-        f"{DIVIDER}\n"
+        f"<b>{html.escape(grp['title'])}</b> · Series\n"
         f"{tmdb_line}\n"
-        f"🎬 <b>Total Seasons:</b> {len(seasons)}  |  📦 <b>Files:</b> {len(docs)}\n\n"
-        "Select a Season to browse episodes or download the full season pack:"
+        f"{len(seasons)} Season{'s' if len(seasons) != 1 else ''}  ·  {len(docs)} Files\n\n"
+        "Select a season:"
     )
     return text, InlineKeyboardMarkup(rows)
 
@@ -898,7 +892,7 @@ async def render_series_seasons_view(context, sid, g_idx):
 async def render_series_episodes_view(context, sid, g_idx, season_num, page=0):
     sess = get_search_sessions(context).get(sid)
     if not sess or g_idx >= len(sess.get("groups", [])):
-        return "⏳ Session expired. Please search again.", None
+        return "Session expired. Please search again.", None
     grp = sess["groups"][g_idx]
     ep_docs = [d for d in grp["docs"] if (d.get("season") or 1) == season_num]
     ep_docs.sort(key=lambda d: (d.get("episode") or 0, d.get("quality") or "", d.get("file_name") or ""))
@@ -910,13 +904,12 @@ async def render_series_episodes_view(context, sid, g_idx, season_num, page=0):
     bot_username = await resolve_bot_username(context)
     rows = []
 
-    # One-tap Full Season button
     if len(ep_docs) >= 2:
         season_ids = [d["_id"] for d in ep_docs[:50]]
         btoken = create_batch_token(season_ids, f"{grp['title']} · Season {season_num}")
         rows.append([
             InlineKeyboardButton(
-                f"📦 Get Full Season {season_num} ({len(season_ids)} Files)",
+                f"Download Season {season_num} ({len(season_ids)} Files)",
                 url=bot_deep_link(bot_username, f"b_{btoken}"),
             )
         ])
@@ -926,38 +919,36 @@ async def render_series_episodes_view(context, sid, g_idx, season_num, page=0):
         sz = format_bytes(d.get("file_size"))
         q = d.get("quality") or ""
         info = " · ".join(x for x in (ep_tag, q, sz) if x)
-        rows.append([InlineKeyboardButton(f"▶️ {info}", url=bot_deep_link(bot_username, f"f_{d['_id']}"))])
+        rows.append([InlineKeyboardButton(info, url=bot_deep_link(bot_username, f"f_{d['_id']}"))])
 
     if total_pages > 1:
         nav = []
         if page > 0:
-            nav.append(InlineKeyboardButton("⬅️ Prev", callback_data=f"af_sep_{sid}_{g_idx}_{season_num}_{page - 1}"))
-        nav.append(InlineKeyboardButton(f"📄 {page + 1}/{total_pages}", callback_data="af_noop"))
+            nav.append(InlineKeyboardButton("← Prev", callback_data=f"af_sep_{sid}_{g_idx}_{season_num}_{page - 1}"))
+        nav.append(InlineKeyboardButton(f"{page + 1}/{total_pages}", callback_data="af_noop"))
         if page < total_pages - 1:
-            nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"af_sep_{sid}_{g_idx}_{season_num}_{page + 1}"))
+            nav.append(InlineKeyboardButton("Next →", callback_data=f"af_sep_{sid}_{g_idx}_{season_num}_{page + 1}"))
         rows.append(nav)
 
     rows.append([
-        InlineKeyboardButton("📺 All Seasons", callback_data=f"af_ser_{sid}_{g_idx}"),
-        InlineKeyboardButton("🔎 Results", callback_data=f"af_back_{sid}"),
+        InlineKeyboardButton("← Seasons", callback_data=f"af_ser_{sid}_{g_idx}"),
+        InlineKeyboardButton("Results", callback_data=f"af_back_{sid}"),
     ])
 
     text = (
-        f"<b>📺 {html.escape(grp['title'])} — SEASON {season_num}</b>\n"
-        f"{DIVIDER}\n\n"
-        f"📦 <b>Available Episodes:</b> {len(ep_docs)}\n"
-        "Tap any episode below, or grab the entire season in one click:"
+        f"<b>{html.escape(grp['title'])} · Season {season_num}</b>\n\n"
+        f"{len(ep_docs)} Episode{'s' if len(ep_docs) != 1 else ''} available"
     )
     return text, InlineKeyboardMarkup(rows)
 
 
 async def render_tvshow_view(context, sid, g_idx, page=0):
-    """Dedicated TV Shows experience: Latest Episode + Last 5 Binge + Newest-First list."""
+    """Dedicated TV Shows experience: Latest Episode + Recent Bundle + Newest-First list."""
     sess = get_search_sessions(context).get(sid)
     if not sess or g_idx >= len(sess.get("groups", [])):
-        return "⏳ Session expired. Please search again.", None
+        return "Session expired. Please search again.", None
     grp = sess["groups"][g_idx]
-    ep_docs = grp["docs"]  # Already sorted newest-first
+    ep_docs = grp["docs"]
 
     total_pages = max(1, (len(ep_docs) + EP_PAGE_SIZE - 1) // EP_PAGE_SIZE)
     page = max(0, min(page, total_pages - 1))
@@ -968,10 +959,10 @@ async def render_tvshow_view(context, sid, g_idx, page=0):
 
     if ep_docs:
         latest = ep_docs[0]
-        latest_tag = latest.get("ep_label") or "Latest Episode"
+        latest_tag = latest.get("ep_label") or "Latest"
         rows.append([
             InlineKeyboardButton(
-                f"🆕 Watch Latest ({latest_tag})",
+                f"Latest Episode · {latest_tag}",
                 url=bot_deep_link(bot_username, f"f_{latest['_id']}"),
             )
         ])
@@ -980,7 +971,7 @@ async def render_tvshow_view(context, sid, g_idx, page=0):
         btoken = create_batch_token(last5_ids, f"{grp['title']} · Latest {len(last5_ids)} Episodes")
         rows.append([
             InlineKeyboardButton(
-                f"🔥 Get Latest {len(last5_ids)} Episodes",
+                f"Download Latest {len(last5_ids)} Episodes",
                 url=bot_deep_link(bot_username, f"b_{btoken}"),
             )
         ])
@@ -990,24 +981,22 @@ async def render_tvshow_view(context, sid, g_idx, page=0):
         sz = format_bytes(d.get("file_size"))
         q = d.get("quality") or ""
         info = " · ".join(x for x in (ep_tag, q, sz) if x)
-        rows.append([InlineKeyboardButton(f"📡 {info}", url=bot_deep_link(bot_username, f"f_{d['_id']}"))])
+        rows.append([InlineKeyboardButton(info, url=bot_deep_link(bot_username, f"f_{d['_id']}"))])
 
     if total_pages > 1:
         nav = []
         if page > 0:
-            nav.append(InlineKeyboardButton("⬅️ Newer", callback_data=f"af_tvp_{sid}_{g_idx}_{page - 1}"))
-        nav.append(InlineKeyboardButton(f"📄 {page + 1}/{total_pages}", callback_data="af_noop"))
+            nav.append(InlineKeyboardButton("← Newer", callback_data=f"af_tvp_{sid}_{g_idx}_{page - 1}"))
+        nav.append(InlineKeyboardButton(f"{page + 1}/{total_pages}", callback_data="af_noop"))
         if page < total_pages - 1:
-            nav.append(InlineKeyboardButton("Older ➡️", callback_data=f"af_tvp_{sid}_{g_idx}_{page + 1}"))
+            nav.append(InlineKeyboardButton("Older →", callback_data=f"af_tvp_{sid}_{g_idx}_{page + 1}"))
         rows.append(nav)
 
-    rows.append([InlineKeyboardButton("⬅️ Back to Results", callback_data=f"af_back_{sid}")])
+    rows.append([InlineKeyboardButton("← Back", callback_data=f"af_back_{sid}")])
 
     text = (
-        f"<b>📡 {html.escape(grp['title'])} · TV SHOW HUB</b>\n"
-        f"{DIVIDER}\n\n"
-        f"📺 <b>Total Episodes:</b> {len(ep_docs)} (Sorted Newest First)\n"
-        "⚡ Grab the latest episode in 1 tap or browse older episodes below:"
+        f"<b>{html.escape(grp['title'])}</b> · TV Show\n\n"
+        f"{len(ep_docs)} Episode{'s' if len(ep_docs) != 1 else ''} · Sorted newest first"
     )
     return text, InlineKeyboardMarkup(rows)
 
@@ -1043,80 +1032,70 @@ async def send_welcome_media(bot, chat_id):
 
 async def play_loading_animation(msg, label="file"):
     stages = [
-        f"⚡ <b>Preparing your {label}</b>  <code>▰▱▱▱</code>",
-        f"🔐 <b>Verifying secure vault</b>  <code>▰▰▱▱</code>",
-        f"📦 <b>Packaging delivery</b>  <code>▰▰▰▱</code>",
-        f"✅ <b>Ready</b>  <code>▰▰▰▰</code>",
+        f"⏳ <b>Preparing {label}…</b>",
+        "🔐 <b>Verifying access…</b>",
+        "✅ <b>Ready</b>",
     ]
     loader = await msg.reply_text(stages[0], parse_mode="HTML")
     for stage in stages[1:]:
-        await asyncio.sleep(0.32)
+        await asyncio.sleep(0.25)
         try:
             await loader.edit_text(stage, parse_mode="HTML")
         except BadRequest:
             pass
         except RetryAfter as exc:
             await asyncio.sleep(float(getattr(exc, "retry_after", 1)) + 0.3)
-    await asyncio.sleep(0.15)
+    await asyncio.sleep(0.1)
     return loader
 
 
 def file_card_text(doc):
-    emoji, cat_name = CATEGORY_META.get(doc.get("media_type", "movie"), ("📄", "File"))
-    sz = format_bytes(doc.get("file_size")) or "Standard"
-    lang = ", ".join(doc.get("languages") or []) or "Original"
-    qual = doc.get("quality") or "HD"
-    ep_line = f"🎞 <b>Episode:</b> {html.escape(doc['ep_label'])}\n" if doc.get("ep_label") else ""
+    _, cat_name = CATEGORY_META.get(doc.get("media_type", "movie"), ("📄", "File"))
+    sz = format_bytes(doc.get("file_size"))
+    lang = ", ".join(doc.get("languages") or [])
+    qual = doc.get("quality")
+    meta_parts = [p for p in (qual, lang, sz, cat_name) if p]
+    meta_line = " · ".join(meta_parts)
+    ep_line = f"\n<b>Episode:</b> {html.escape(doc['ep_label'])}" if doc.get("ep_label") else ""
     return (
-        f"<b>✦ {html.escape(BRAND_NAME)} · SECURE DELIVERY</b>\n"
-        f"{DIVIDER}\n\n"
-        "✨ <b>Your File is Ready</b>\n\n"
-        f"{emoji} <b>{html.escape(doc['title'])}</b>\n"
-        f"📄 <code>{html.escape(doc['file_name'])}</code>\n"
-        f"{ep_line}"
-        f"📦 <b>Size:</b> {sz}  ·  <b>Quality:</b> {html.escape(qual)}\n"
-        f"🌐 <b>Audio:</b> {html.escape(lang)}  ·  <b>Category:</b> {cat_name}\n"
-        "🔒 <b>Verified Secure Delivery</b>\n"
-        f"{DIVIDER}"
+        f"<b>{html.escape(BRAND_NAME)} · Ready</b>\n\n"
+        f"<b>{html.escape(doc['title'])}</b>{ep_line}\n"
+        f"<code>{html.escape(doc['file_name'])}</code>\n\n"
+        f"{html.escape(meta_line)}\n"
+        "<i>Encrypted Telegram transfer</i>"
     )
 
 
 def batch_card_text(batch_doc, total_size):
     count = len(batch_doc.get("file_ids") or [])
+    sz = format_bytes(total_size)
+    meta = f"{count} files" + (f" · {sz}" if sz else "")
     return (
-        f"<b>✦ {html.escape(BRAND_NAME)} · BUNDLE DELIVERY</b>\n"
-        f"{DIVIDER}\n\n"
-        "✨ <b>Your Collection is Ready</b>\n\n"
-        f"📦 <b>{html.escape(batch_doc.get('title') or 'Collection')}</b>\n"
-        f"🎞 <b>Files:</b> {count} items  ·  <b>Total Size:</b> {format_bytes(total_size) or 'N/A'}\n"
-        "🔒 <b>Verified Secure Delivery</b>\n"
-        f"{DIVIDER}"
+        f"<b>{html.escape(BRAND_NAME)} · Bundle Ready</b>\n\n"
+        f"<b>{html.escape(batch_doc.get('title') or 'Collection')}</b>\n\n"
+        f"{html.escape(meta)}\n"
+        "<i>Encrypted Telegram transfer</i>"
     )
 
 
 def thank_you_text(delay, is_batch=False):
-    noun = "Files" if is_batch else "File"
-    timer_line = ""
+    noun = "files" if is_batch else "file"
     if delay > 0:
         mins = max(1, delay // 60)
-        timer_line = (
-            f"\n⏳ <b>Ye {noun.lower()} {mins} min me delete {'hongi' if is_batch else 'hogi'}</b> — "
-            "Saved Messages me forward karke save kar lo!"
-        )
-    return (
-        f"<b>Delivered successfully ✅</b>\n{DIVIDER}\n\n"
-        f"📌 Thank you for using <b>{html.escape(BRAND_NAME)}</b>.{timer_line}"
-    )
+        sub = f"Save to your <b>Saved Messages</b> — auto-clears in {mins} min."
+    else:
+        sub = f"Save this {noun} to your <b>Saved Messages</b> for permanent access."
+    return f"<b>Delivered</b>\n\n{sub}"
 
 
 def thank_you_keyboard(resend_cb, bot_username):
     rows = [[
-        InlineKeyboardButton("🔁 Dobara Bhejo", callback_data=resend_cb),
-        InlineKeyboardButton("⭐ Share Bot", url=bot_share_intent_url(bot_username)),
+        InlineKeyboardButton("🔁 Resend", callback_data=resend_cb),
+        InlineKeyboardButton("↗️ Share", url=bot_share_intent_url(bot_username)),
     ]]
     ch_url = get_channel_promo_url()
     if ch_url:
-        rows.append([InlineKeyboardButton("📢 Channel Join", url=ch_url)])
+        rows.append([InlineKeyboardButton("Official Channel", url=ch_url)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -1133,9 +1112,8 @@ async def delete_messages_later(bot, chat_id, msg_ids, notice_id, resend_cb, bot
                 chat_id=chat_id,
                 message_id=notice_id,
                 text=(
-                    f"<b>⏳ Files Removed Automatically</b>\n{DIVIDER}\n\n"
-                    "Delivered files chat se remove ho chuki hain.\n"
-                    "Dobara chahiye toh <b>🔁 Dobara Bhejo</b> dabao."
+                    "<b>Session Cleared</b>\n\n"
+                    "Delivered files were removed from this chat for privacy."
                 ),
                 parse_mode="HTML",
                 reply_markup=thank_you_keyboard(resend_cb, bot_username),
@@ -1162,26 +1140,26 @@ def home_keyboard(is_owner=False):
     if not is_owner:
         rows = [
             [
-                InlineKeyboardButton("🔥 Trending", callback_data="menu_trending"),
-                InlineKeyboardButton("ℹ️ About", callback_data="menu_about"),
+                InlineKeyboardButton("Trending", callback_data="menu_trending"),
+                InlineKeyboardButton("About", callback_data="menu_about"),
             ],
-            [InlineKeyboardButton("📩 Contact Owner", url=SUPPORT_URL)],
+            [InlineKeyboardButton("Support", url=SUPPORT_URL)],
         ]
         ch_url = get_channel_promo_url()
         if ch_url:
-            rows.append([InlineKeyboardButton("📢 Join Official Channel", url=ch_url)])
+            rows.append([InlineKeyboardButton("Official Channel", url=ch_url)])
         return InlineKeyboardMarkup(rows)
 
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🔥 Trending", callback_data="menu_trending"),
-            InlineKeyboardButton("📡 Channels", callback_data="admin_channels"),
+            InlineKeyboardButton("Trending", callback_data="menu_trending"),
+            InlineKeyboardButton("Channels", callback_data="admin_channels"),
         ],
         [
-            InlineKeyboardButton("📋 Requests", callback_data="admin_requests"),
-            InlineKeyboardButton("🛠 Owner Panel", callback_data="menu_admin"),
+            InlineKeyboardButton("Requests", callback_data="admin_requests"),
+            InlineKeyboardButton("Admin Panel", callback_data="menu_admin"),
         ],
-        [InlineKeyboardButton("📚 Admin Guide", callback_data="menu_help")],
+        [InlineKeyboardButton("Guide", callback_data="menu_help")],
     ])
 
 
@@ -1198,7 +1176,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             doc = media.find_one({"_id": oid}) if oid else None
             if not doc:
                 await msg.reply_text(
-                    f"<b>⚠️ File Not Found</b>\n{DIVIDER}\n\nYe file database se remove ho chuki hai.",
+                    "<b>Unavailable</b>\n\nThis file has expired or been removed.",
                     parse_mode="HTML",
                     reply_markup=error_keyboard(),
                 )
@@ -1207,8 +1185,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             loader = await play_loading_animation(msg, label="file")
             ctext = file_card_text(doc)
             cmarkup = InlineKeyboardMarkup([[
-                InlineKeyboardButton("⬇️ Get File", callback_data=f"dl_get_{doc['_id']}"),
-                InlineKeyboardButton("ℹ️ Details", callback_data=f"dl_info_{doc['_id']}"),
+                InlineKeyboardButton("⬇️ Download", callback_data=f"dl_get_{doc['_id']}"),
+                InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_info_{doc['_id']}"),
             ]])
             try:
                 await safe_edit_message(loader, ctext, parse_mode="HTML", reply_markup=cmarkup)
@@ -1221,7 +1199,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bdoc = batches.find_one({"token": btoken})
             if not bdoc or not bdoc.get("file_ids"):
                 await msg.reply_text(
-                    f"<b>⚠️ Bundle Expired or Unavailable</b>\n{DIVIDER}\n\nPlease search again to get a fresh bundle.",
+                    "<b>Unavailable</b>\n\nThis bundle has expired. Please search again.",
                     parse_mode="HTML",
                     reply_markup=error_keyboard(),
                 )
@@ -1232,8 +1210,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             loader = await play_loading_animation(msg, label="bundle")
             ctext = batch_card_text(bdoc, total_sz)
             cmarkup = InlineKeyboardMarkup([[
-                InlineKeyboardButton(f"⬇️ Get All ({len(docs)})", callback_data=f"dl_bget_{btoken}"),
-                InlineKeyboardButton("ℹ️ Details", callback_data=f"dl_binfo_{btoken}"),
+                InlineKeyboardButton(f"⬇️ Download All ({len(docs)})", callback_data=f"dl_bget_{btoken}"),
+                InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_binfo_{btoken}"),
             ]])
             try:
                 await safe_edit_message(loader, ctext, parse_mode="HTML", reply_markup=cmarkup)
@@ -1245,44 +1223,39 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     name = html.escape(update.effective_user.first_name or "there")
     if is_admin(user_id):
         await msg.reply_text(
-            f"<b>✦ {html.escape(BRAND_NAME)} · AUTO-FILTER STUDIO</b>\n{DIVIDER}\n\n"
-            f"Welcome back, <b>{name}</b> 👋\n\n"
-            "• <b>Type any Movie / Web Series / TV Show name</b> right here to test search\n"
-            "• <b>Add me to a Group</b> (make admin) for automatic group filtering\n"
-            "• <b>Link Channels</b> with <code>/addchannel</code> for instant auto-indexing\n"
-            "• <b>Forward files directly</b> to me anytime to index them!",
+            f"<b>{html.escape(BRAND_NAME)} · Studio</b>\n\n"
+            f"Welcome back, <b>{name}</b>.\n\n"
+            "• Type any title to search the vault\n"
+            "• Forward files directly to index them\n"
+            "• Use <code>/addchannel</code> to link auto-index channels",
             parse_mode="HTML",
             reply_markup=home_keyboard(True),
         )
     else:
         await msg.reply_text(
-            f"<b>✦ {html.escape(BRAND_NAME)} · SMART SEARCH BOT</b>\n{DIVIDER}\n\n"
-            f"Hello, <b>{name}</b> 👋\n\n"
-            "🎬 <b>Movies</b> · Quality &amp; Language Filters\n"
-            "📺 <b>Web Series</b> · Season &amp; Episode Browser\n"
-            "📡 <b>TV Shows</b> · Latest Episode &amp; Daily Feed\n\n"
-            "🔎 <b>Simply type any name</b> right here to search!",
+            f"<b>{html.escape(BRAND_NAME)}</b>\n\n"
+            f"Welcome, <b>{name}</b>.\n\n"
+            "Search Movies, Web Series, and TV Shows instantly — just type a title below.",
             parse_mode="HTML",
             reply_markup=home_keyboard(False),
         )
 
 
 def admin_panel_text():
-    maint = "🟡 ON" if is_maintenance_enabled() else "🟢 OFF"
-    autodel = f"🟢 {max(1, get_auto_delete_delay() // 60)}m" if get_auto_delete_delay() > 0 else "🔴 OFF"
-    fj = "🟢 ON" if get_force_join_config()["enabled"] else "🔴 OFF"
-    welcome_s = "🟢 Set" if get_welcome_media() else "⚪ Not set"
+    maint = "ON" if is_maintenance_enabled() else "OFF"
+    autodel = f"{max(1, get_auto_delete_delay() // 60)}m" if get_auto_delete_delay() > 0 else "OFF"
+    fj = "ON" if get_force_join_config()["enabled"] else "OFF"
+    welcome_s = "Set" if get_welcome_media() else "Not set"
     return (
-        f"<b>🛠 {html.escape(BRAND_NAME)} · OWNER PANEL</b>\n{DIVIDER}\n\n"
-        f"👥 <b>Users:</b> {users.count_documents({})}\n"
-        f"🎬 <b>Movies:</b> {media.count_documents({'media_type': 'movie'})}\n"
-        f"📺 <b>Web Series Files:</b> {media.count_documents({'media_type': 'series'})}\n"
-        f"📡 <b>TV Show Files:</b> {media.count_documents({'media_type': 'tvshow'})}\n"
-        f"📡 <b>Linked Channels:</b> {channels.count_documents({})}\n"
-        f"🙋 <b>Pending Requests:</b> {requests_col.count_documents({'status': 'pending'})}\n"
-        f"⏱ <b>Uptime:</b> {format_duration((now() - STARTED_AT).total_seconds())}\n\n"
-        f"• Welcome Media: <b>{welcome_s}</b> | Auto-Delete: <b>{autodel}</b>\n"
-        f"• Force Join: <b>{fj}</b> | Maintenance: <b>{maint}</b>"
+        f"<b>{html.escape(BRAND_NAME)} · Admin Panel</b>\n\n"
+        f"Users: <b>{users.count_documents({})}</b>  ·  Uptime: <b>{format_duration((now() - STARTED_AT).total_seconds())}</b>\n"
+        f"Movies: <b>{media.count_documents({'media_type': 'movie'})}</b>  ·  "
+        f"Series: <b>{media.count_documents({'media_type': 'series'})}</b>  ·  "
+        f"TV Shows: <b>{media.count_documents({'media_type': 'tvshow'})}</b>\n"
+        f"Channels: <b>{channels.count_documents({})}</b>  ·  "
+        f"Requests: <b>{requests_col.count_documents({'status': 'pending'})}</b>\n\n"
+        f"Welcome Media: <b>{welcome_s}</b>  ·  Auto-Delete: <b>{autodel}</b>\n"
+        f"Force Join: <b>{fj}</b>  ·  Maintenance: <b>{maint}</b>"
     )
 
 
@@ -1453,12 +1426,11 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "status": "pending",
                 "created_at": now(),
             })
-            await query.answer("✅ Request sent to owner!", show_alert=True)
+            await query.answer("Request submitted.", show_alert=True)
             await safe_edit_message(
                 query,
-                f"<b>🙋 Request Submitted!</b>\n{DIVIDER}\n\n"
-                f"Title: <code>{html.escape(req_title)}</code>\n"
-                "Owner ko notify kar diya gaya hai. Upload hote hi aap dubara search kar sakte ho!",
+                f"<b>Request Submitted</b>\n\n"
+                f"<code>{html.escape(req_title)}</code> has been sent to the team. Please check back soon.",
                 parse_mode="HTML",
             )
             for admin_id in ADMINS:
@@ -1466,9 +1438,9 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     await context.bot.send_message(
                         chat_id=admin_id,
                         text=(
-                            f"<b>🙋 NEW CONTENT REQUEST</b>\n{DIVIDER}\n\n"
-                            f"📌 <b>Title:</b> <code>{html.escape(req_title)}</code>\n"
-                            f"👤 <b>User:</b> <code>{user_id}</code>"
+                            f"<b>New Request</b>\n\n"
+                            f"Title: <code>{html.escape(req_title)}</code>\n"
+                            f"User: <code>{user_id}</code>"
                         ),
                         parse_mode="HTML",
                     )
@@ -1494,14 +1466,14 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data.startswith(("dl_get_", "dl_info_", "dl_resend_", "dl_bget_", "dl_binfo_", "dl_bresend_")):
         if not await allowed(update, reply=False):
             if not await has_joined(context.bot, user_id):
-                await query.answer("Pehle required channel join karo!", show_alert=True)
+                await query.answer("Please join our channel first.", show_alert=True)
                 await query.message.reply_text(
-                    f"<b>📢 Channel Membership Required</b>\n{DIVIDER}\n\nJoin our channel first, then tap Verify.",
+                    "<b>Channel Membership Required</b>\n\nJoin our channel first, then tap <b>Verify Membership</b>.",
                     parse_mode="HTML",
                     reply_markup=force_join_keyboard(),
                 )
             else:
-                await query.answer("Access unavailable.", show_alert=True)
+                await query.answer("Service unavailable.", show_alert=True)
             return
 
         # Single File Info
@@ -1512,13 +1484,12 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer("File not found.", show_alert=True)
                 return
             delay = get_auto_delete_delay()
-            tstr = f"{max(1, delay // 60)} min" if delay > 0 else "Disabled"
+            tstr = f"{max(1, delay // 60)}m" if delay > 0 else "Off"
             popup = (
-                f"📄 {doc['title'][:42]}\n"
-                f"📦 {format_bytes(doc.get('file_size')) or 'N/A'} · {doc.get('quality') or 'HD'}\n"
-                f"📥 Downloads: {doc.get('download_count', 0)}\n"
-                f"⏳ Auto-Delete: {tstr}\n"
-                f"🔒 {BRAND_NAME} Vault"
+                f"{doc['title'][:45]}\n"
+                f"Size: {format_bytes(doc.get('file_size')) or 'N/A'} · {doc.get('quality') or 'HD'}\n"
+                f"Downloads: {doc.get('download_count', 0)}\n"
+                f"Auto-Delete: {tstr}"
             )[:198]
             await query.answer(popup, show_alert=True)
             return
@@ -1531,13 +1502,12 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 await query.answer("Bundle expired.", show_alert=True)
                 return
             delay = get_auto_delete_delay()
-            tstr = f"{max(1, delay // 60)} min" if delay > 0 else "Disabled"
+            tstr = f"{max(1, delay // 60)}m" if delay > 0 else "Off"
             popup = (
-                f"📦 {bdoc.get('title', 'Bundle')[:45]}\n"
-                f"🎞 Files: {len(bdoc.get('file_ids') or [])}\n"
-                f"📥 Opens: {bdoc.get('download_count', 0)}\n"
-                f"⏳ Auto-Delete: {tstr}\n"
-                f"🔒 {BRAND_NAME} Vault"
+                f"{bdoc.get('title', 'Bundle')[:45]}\n"
+                f"Files: {len(bdoc.get('file_ids') or [])}\n"
+                f"Downloads: {bdoc.get('download_count', 0)}\n"
+                f"Auto-Delete: {tstr}"
             )[:198]
             await query.answer(popup, show_alert=True)
             return
@@ -1551,13 +1521,13 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not doc:
                 await query.answer("File unavailable.", show_alert=True)
                 return
-            await query.answer("📤 Sending file…" if not is_resend else "🔁 Resending file…")
+            await query.answer("Sending file…" if not is_resend else "Resending…")
             if not is_resend:
                 try:
                     await query.edit_message_reply_markup(
                         reply_markup=InlineKeyboardMarkup([[
-                            InlineKeyboardButton("✅ Sent (Tap to Resend)", callback_data=f"dl_resend_{fid_str}"),
-                            InlineKeyboardButton("ℹ️ Details", callback_data=f"dl_info_{fid_str}"),
+                            InlineKeyboardButton("✓ Sent", callback_data=f"dl_resend_{fid_str}"),
+                            InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_info_{fid_str}"),
                         ]])
                     )
                 except Exception:
@@ -1594,13 +1564,13 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not ordered:
             await query.answer("Files unavailable.", show_alert=True)
             return
-        await query.answer(f"📤 Sending {len(ordered)} files…")
+        await query.answer(f"Sending {len(ordered)} files…")
         if not is_resend:
             try:
                 await query.edit_message_reply_markup(
                     reply_markup=InlineKeyboardMarkup([[
-                        InlineKeyboardButton("✅ Sent (Tap to Resend)", callback_data=f"dl_bresend_{btoken}"),
-                        InlineKeyboardButton("ℹ️ Details", callback_data=f"dl_binfo_{btoken}"),
+                        InlineKeyboardButton("✓ Sent", callback_data=f"dl_bresend_{btoken}"),
+                        InlineKeyboardButton("ℹ️ Info", callback_data=f"dl_binfo_{btoken}"),
                     ]])
                 )
             except Exception:
@@ -1630,15 +1600,15 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # ── Join Check ──
     if data == "menu_check_join":
         if await has_joined(context.bot, user_id):
-            await query.answer("Membership verified!")
+            await query.answer("Verified.")
             await safe_edit_message(
                 query,
-                f"<b>✅ Verified!</b>\n{DIVIDER}\n\nAb apni file ya search dobara open karo.",
+                "<b>Membership Verified</b>\n\nYou're all set. Open your link or search below.",
                 parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Home", callback_data="menu_home")]]),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Home", callback_data="menu_home")]]),
             )
         else:
-            await query.answer("Channel join karke phir try karo.", show_alert=True)
+            await query.answer("Please join the channel first.", show_alert=True)
         return
 
     # ── Force Join Admin Settings ──
@@ -1773,31 +1743,28 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not top:
             await safe_edit_message(
                 query,
-                f"<b>🔥 TRENDING SEARCHES</b>\n{DIVIDER}\n\nAbhi koi trending search nahi hai. Search shuru karo!",
+                "<b>Trending</b>\n\nNo trending searches yet.",
                 parse_mode="HTML",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Home", callback_data="menu_home")]]),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("← Home", callback_data="menu_home")]]),
             )
             return
-        rows = [[InlineKeyboardButton(f"🔥 {r['display']} ({r['count']})", callback_data=f"af_tr_{i}")] for i, r in enumerate(top)]
-        rows.append([InlineKeyboardButton("🏠 Home", callback_data="menu_home")])
+        rows = [[InlineKeyboardButton(f"{r['display']} ({r['count']})", callback_data=f"af_tr_{i}")] for i, r in enumerate(top)]
+        rows.append([InlineKeyboardButton("← Home", callback_data="menu_home")])
         await safe_edit_message(
             query,
-            f"<b>🔥 TOP TRENDING SEARCHES</b>\n{DIVIDER}\n\nTap any title to browse instantly:",
+            "<b>Trending</b>\n\nTap any title to search:",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(rows),
         )
     elif data == "menu_about":
         await safe_edit_message(
             query,
-            f"<b>ℹ️ ABOUT {html.escape(BRAND_NAME)}</b>\n{DIVIDER}\n\n"
-            "🎬 <b>Movies:</b> Smart quality &amp; language filters\n"
-            "📺 <b>Web Series:</b> Clean Season → Episode navigator\n"
-            "📡 <b>TV Shows:</b> Latest Episode &amp; Daily Binge hub\n"
-            "💡 <b>Smart Search:</b> Typo suggestions + Request system",
+            f"<b>{html.escape(BRAND_NAME)}</b>\n\n"
+            "Instant, organized access to Movies, Web Series, and TV Shows inside Telegram.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("📩 Contact Owner", url=SUPPORT_URL)],
-                [InlineKeyboardButton("🔙 Back", callback_data="menu_home")],
+                [InlineKeyboardButton("Support", url=SUPPORT_URL)],
+                [InlineKeyboardButton("← Back", callback_data="menu_home")],
             ]),
         )
     elif data == "menu_help":
@@ -1805,13 +1772,12 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         await safe_edit_message(
             query,
-            f"<b>📚 OWNER GUIDE</b>\n{DIVIDER}\n\n"
-            "• <b>Auto-Index Channel:</b> Add bot as admin in channel → <code>/addchannel movie|series|tvshow|auto</code> → forward any post from it\n"
-            "• <b>Index Old Posts:</b> <code>/indexlinks FIRST_LINK LAST_LINK</code>\n"
-            "• <b>Direct Upload:</b> Forward/send files directly in DM\n"
-            "• <b>Delete by Title:</b> <code>/deltitle Title</code> • <code>/stats</code> • <code>/broadcast</code>",
+            "<b>Admin Guide</b>\n\n"
+            "• <code>/addchannel movie|series|tvshow|auto</code>\n"
+            "• <code>/indexlinks FIRST_LINK LAST_LINK</code>\n"
+            "• <code>/deltitle Title</code> · <code>/stats</code> · <code>/broadcast</code>",
             parse_mode="HTML",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🏠 Home", callback_data="menu_home")]]),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("← Home", callback_data="menu_home")]]),
         )
     elif data == "menu_admin":
         if not is_admin(user_id):
@@ -1823,14 +1789,14 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_admin(user_id):
             await safe_edit_message(
                 query,
-                f"<b>✦ {html.escape(BRAND_NAME)} · AUTO-FILTER STUDIO</b>\n{DIVIDER}\n\nWelcome, <b>{name}</b> 👋\nType any title to search or manage the vault below:",
+                f"<b>{html.escape(BRAND_NAME)} · Studio</b>\n\nWelcome back, <b>{name}</b>.",
                 parse_mode="HTML",
                 reply_markup=home_keyboard(True),
             )
         else:
             await safe_edit_message(
                 query,
-                f"<b>✦ {html.escape(BRAND_NAME)} · SMART SEARCH BOT</b>\n{DIVIDER}\n\nHello, <b>{name}</b> 👋\nSimply type any Movie, Web Series, or TV Show name to search!",
+                f"<b>{html.escape(BRAND_NAME)}</b>\n\nWelcome, <b>{name}</b>.\nSearch Movies, Web Series, and TV Shows — just type a title.",
                 parse_mode="HTML",
                 reply_markup=home_keyboard(False),
             )
