@@ -53,7 +53,7 @@ WELCOME_MEDIA_TYPE = os.getenv("WELCOME_MEDIA_TYPE", "animation").strip().lower(
 
 ADMINS = {int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip().isdigit()}
 INDEX_RANGE_LIMIT = 200
-PAGE_SIZE = 7
+PAGE_SIZE = 10
 EP_PAGE_SIZE = 8
 STARTED_AT = datetime.now(timezone.utc)
 
@@ -181,6 +181,29 @@ def format_bytes(value):
             return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
         value /= 1024
     return ""
+
+
+def format_size_label(value):
+    """Size text for result buttons, 2 decimals (e.g. 962.86 MB, 1.03 GB)."""
+    if not value:
+        return ""
+    value = float(value)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            return f"{value:.2f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return ""
+
+
+def clean_file_label(name):
+    """Real file name for result buttons: no extension, no @usernames/links, dots/underscores -> spaces."""
+    raw = name or ""
+    base = re.sub(r"\.(mkv|mp4|avi|mov|webm|wmv|ts|zip|rar|7z|mp3|m4a|flac|srt|pdf)$", "", raw, flags=re.I)
+    base = re.sub(r"https?://\S+|www\.\S+", " ", base)
+    base = re.sub(r"@[A-Za-z0-9_]+", " ", base)
+    base = re.sub(r"[._]+", " ", base)
+    base = re.sub(r"\s{2,}", " ", base).strip(" -")
+    return base or raw
 
 
 def format_duration(seconds):
@@ -716,19 +739,22 @@ def create_batch_token(file_ids, title):
 
 
 async def render_search_view(context, sid):
-    """Build (text, reply_markup) for a search session ID."""
+    """Build (text, reply_markup) for a search session ID.
+
+    Result style: one wide button per file, labelled "[size] real file name",
+    10 files per page, with page counter and Prev/Next buttons.
+    """
     sess = get_search_sessions(context).get(sid)
     if not sess:
         return "⏳ Search session expired. Please type the name again.", None
 
     query = sess["query"]
-    cat = sess["cat"]
-    qual = sess["qual"]
     page = sess["page"]
 
-    # Fetch counts across categories for smart tabs
-    all_docs = list(media.find(build_query_filter(query, "all", "all")).sort("created_at", -1).limit(200))
-    if not all_docs:
+    flt = build_query_filter(query, "all", "all")
+    total_items = media.count_documents(flt)
+
+    if total_items == 0:
         suggestions = suggest_close_titles(query)
         rows = []
         if suggestions:
@@ -743,83 +769,26 @@ async def render_search_view(context, sid):
         )
         return text, InlineKeyboardMarkup(rows)
 
-    counts = {
-        "all": len(all_docs),
-        "movie": sum(1 for d in all_docs if d.get("media_type") == "movie"),
-        "series": sum(1 for d in all_docs if d.get("media_type") == "series"),
-        "tvshow": sum(1 for d in all_docs if d.get("media_type") == "tvshow"),
-    }
-
-    filtered = [
-        d for d in all_docs
-        if (cat == "all" or d.get("media_type") == cat)
-        and (qual == "all" or d.get("quality") == qual)
-    ]
-
-    grouped = group_search_results(filtered)
-    sess["groups"] = grouped
-
-    total_items = len(grouped)
     total_pages = max(1, (total_items + PAGE_SIZE - 1) // PAGE_SIZE)
     page = max(0, min(page, total_pages - 1))
     sess["page"] = page
+    sess["groups"] = []
 
-    start_i = page * PAGE_SIZE
-    page_items = grouped[start_i : start_i + PAGE_SIZE]
+    page_docs = list(
+        media.find(flt)
+        .sort([("created_at", -1), ("_id", -1)])
+        .skip(page * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+    )
     bot_username = await resolve_bot_username(context)
 
     rows = []
-
-    # Category filter tabs (only show categories that have items)
-    cat_row = []
-    for key in ("all", "movie", "series", "tvshow"):
-        if counts[key] > 0:
-            emoji, label = CATEGORY_META[key]
-            active = "· " if cat == key else ""
-            cat_row.append(
-                InlineKeyboardButton(
-                    f"{active}{emoji} {label} ({counts[key]})",
-                    callback_data=f"af_cat_{sid}_{key}",
-                )
-            )
-    if len(cat_row) > 1:
-        rows.append(cat_row[:2])
-        if len(cat_row) > 2:
-            rows.append(cat_row[2:])
-
-    # Quality filter pills (for Movies or All)
-    avail_quals = [q for q, _ in QUALITY_PATTERNS if any(d.get("quality") == q for d in all_docs)]
-    if avail_quals and cat in ("all", "movie"):
-        q_row = [InlineKeyboardButton(("✓ " if qual == "all" else "") + "All Q", callback_data=f"af_q_{sid}_all")]
-        for q in avail_quals[:4]:
-            q_row.append(InlineKeyboardButton(("✓ " if qual == q else "") + q, callback_data=f"af_q_{sid}_{q}"))
-        rows.append(q_row)
-
-    # Result buttons
-    for offset, item in enumerate(page_items):
-        g_idx = start_i + offset
-        if item["kind"] == "series":
-            scount = len(item["seasons"])
-            fcount = len(item["docs"])
-            label = f"📺 {item['title'][:32]} · {scount} Season{'s' if scount != 1 else ''} ({fcount})"
-            rows.append([InlineKeyboardButton(label, callback_data=f"af_ser_{sid}_{g_idx}")])
-        elif item["kind"] == "tvshow":
-            fcount = len(item["docs"])
-            latest_ep = item["docs"][0].get("ep_label") or "Latest"
-            label = f"📡 {item['title'][:30]} · {latest_ep} ({fcount} Eps)"
-            rows.append([InlineKeyboardButton(label, callback_data=f"af_tv_{sid}_{g_idx}")])
-        else:
-            d = item["doc"]
-            sz = format_bytes(d.get("file_size"))
-            parts = [p for p in (d.get("quality"), d["languages"][0] if d.get("languages") else None, sz) if p]
-            meta_str = " · ".join(parts)
-            title_part = d["title"][:28]
-            label = f"🎬 {title_part}" + (f" [{meta_str}]" if meta_str else "")
-            url = bot_deep_link(bot_username, f"f_{d['_id']}")
-            rows.append([InlineKeyboardButton(label[:60], url=url)])
-
-    if not page_items:
-        rows.append([InlineKeyboardButton("🔄 Reset Filters", callback_data=f"af_cat_{sid}_all")])
+    for d in page_docs:
+        sz = format_size_label(d.get("file_size"))
+        name = clean_file_label(d.get("file_name") or d.get("title") or "File")
+        label = f"[{sz}] {name}" if sz else name
+        url = bot_deep_link(bot_username, f"f_{d['_id']}")
+        rows.append([InlineKeyboardButton(label[:80], url=url)])
 
     # Pagination
     if total_pages > 1:
@@ -831,23 +800,11 @@ async def render_search_view(context, sid):
             nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"af_pg_{sid}_{page + 1}"))
         rows.append(nav)
 
-    cat_emoji, cat_label = CATEGORY_META.get(cat, ("🌐", "All"))
-    tmdb_block = ""
-    if TMDB_API_KEY and grouped:
-        first_kind = grouped[0]["kind"]
-        t_info = await fetch_tmdb_info(grouped[0]["title"], "movie" if first_kind == "movie" else "tv")
-        if t_info:
-            tmdb_block = (
-                f"\nRating: <b>{t_info['rating']}/10</b>"
-                + (f" ({t_info['year']})" if t_info.get("year") else "")
-            )
-
-    filter_label = cat_label + (f" · {qual}" if qual != "all" else "")
     text = (
-        "<b>Search Results</b>\n\n"
-        f"<code>{html.escape(query)}</code>  ·  {len(filtered)} result{'s' if len(filtered) != 1 else ''}\n"
-        f"<i>{cat_emoji} {filter_label}</i>"
-        f"{tmdb_block}"
+        f"✅ Results for your search: <code>{html.escape(query)}</code>\n"
+        f"Total Results: <code>{total_items}</code>\n"
+        f"Page: <code>{page + 1}/{total_pages}</code>\n\n"
+        "🔻 Tap on the file button and then start to download. 🔻"
     )
     return text, InlineKeyboardMarkup(rows)
 
